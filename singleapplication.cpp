@@ -102,7 +102,18 @@ SingleApplication::SingleApplication( int &argc, char *argv[], bool allowSeconda
 #else
     d->memory = new QSharedMemory( d->blockServerName );
 #endif
-    d->memory->attach();
+    if( d->memory->attach() ){
+        // A stale block was attached; detach (and delete below) so that
+        // it is released and can be re-created cleanly.
+        d->memory->detach();
+    } else if( d->memory->error() != QSharedMemory::NotFound ){
+        // No existing block (QSharedMemory::NotFound) is the expected
+        // first-run case. Anything else means the stale block could not
+        // be cleaned up, so fail loudly instead of surfacing a misleading
+        // error from the create() call below.
+        qCritical() << "SingleApplication: Unable to attach to existing shared memory block to clean it up.";
+        abortSafely();
+    }
     delete d->memory;
 #endif
     // Guarantee thread safe behaviour with a shared memory block.
